@@ -17,6 +17,7 @@ and voice commands are preserved.
 - Virtual and camera backgrounds
 - Procedurally generated sound effects and music using the Web Audio API
 - Responsive canvas rendering with no image or audio assets
+- Responsive, keyboard-friendly interface with reduced-motion support
 
 ## Requirements
 
@@ -66,12 +67,25 @@ Press `Escape` or say `pause` to pause the game.
 ```text
 .
 ├── index.html                 # game screens and HUD
-├── main.ts                    # gameplay, rendering, input, and audio
+├── main.ts                    # game state, gameplay, rendering, and lifecycle
+├── src/audio.ts               # procedural sound effects and music
 ├── src/browser-globals.d.ts   # browser and MediaPipe API declarations
+├── src/config.ts              # balancing and immutable game configuration
+├── src/gesture.ts             # gesture recognition and smoothing
+├── src/i18n.ts                # English and French commands and labels
+├── src/speech.ts              # microphone and speech-recognition controller
 ├── style.css                  # complete visual design
 ├── tsconfig.json              # TypeScript configuration
 └── vite.config.ts             # local and production bundling
 ```
+
+## Accessibility
+
+- All menu actions and selectors are available from the keyboard.
+- Focus states are visible and modal screens receive focus when opened.
+- Status messages use live regions for assistive technologies.
+- Text and controls use high-contrast colors and responsive sizing.
+- Animations are reduced when `prefers-reduced-motion` is enabled.
 
 ## Browser support
 

@@ -3,7 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SPELL STORM</title>
+    <meta
+      name="description"
+      content="SpellStorm — a browser game controlled with hand gestures and voice commands."
+    />
+    <meta name="theme-color" content="#080b10" />
+    <title>SpellStorm</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -13,53 +18,89 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <video id="video" playsinline></video>
-    <canvas id="gameCanvas"></canvas>
-    <canvas id="handCanvas"></canvas>
+    <video id="video" playsinline aria-hidden="true"></video>
+    <canvas id="gameCanvas" aria-hidden="true"></canvas>
+    <canvas id="handCanvas" aria-hidden="true"></canvas>
 
     <!-- ══ TITLE ══ -->
-    <div id="screen-title" class="screen">
-      <div class="title-logo">
-        <span class="t-fire">SP</span><span class="t-lightning">E</span
-        ><span class="t-poison">LL</span>&nbsp;<span class="t-shield"
-          >STORM</span
-        >
-      </div>
-      <p class="title-sub">Cast spells with your hands &amp; voice</p>
+    <div id="screen-title" class="screen" aria-labelledby="game-title">
+      <main class="menu-card">
+        <p class="eyebrow">GESTURE &amp; VOICE ARENA</p>
+        <h1 class="title-logo" id="game-title">
+          <span class="t-fire">SP</span><span class="t-lightning">E</span
+          ><span class="t-poison">LL</span><span class="t-shield">STORM</span>
+        </h1>
+        <p class="title-sub">Cast spells with your hands &amp; voice</p>
 
-      <div class="lang-picker">
-        <button
-          class="lang-btn selected"
-          data-lang="en"
-          onclick="selectLang('en')"
-        >
-          🇬🇧 English
-        </button>
-        <button class="lang-btn" data-lang="fr" onclick="selectLang('fr')">
-          🇫🇷 Français
-        </button>
-      </div>
+        <div class="menu-settings">
+          <fieldset class="setting-group">
+            <legend id="language-label">Language</legend>
+            <div class="segmented-control lang-picker">
+              <button
+                type="button"
+                class="lang-btn selected"
+                data-lang="en"
+                aria-pressed="true"
+              >
+                <span aria-hidden="true">🇬🇧</span> English
+              </button>
+              <button
+                type="button"
+                class="lang-btn"
+                data-lang="fr"
+                aria-pressed="false"
+              >
+                <span aria-hidden="true">🇫🇷</span> Français
+              </button>
+            </div>
+          </fieldset>
 
-      <div class="bg-picker">
-        <button
-          class="bg-btn selected"
-          data-bg="virtual"
-          onclick="selectBg('virtual')"
-        >
-          🖤 Virtual
-        </button>
-        <button class="bg-btn" data-bg="camera" onclick="selectBg('camera')">
-          📷 Camera
-        </button>
-      </div>
+          <fieldset class="setting-group">
+            <legend id="background-label">Background</legend>
+            <div class="segmented-control bg-picker">
+              <button
+                type="button"
+                class="bg-btn selected"
+                data-bg="virtual"
+                aria-pressed="true"
+              >
+                <span aria-hidden="true">◼</span> Virtual
+              </button>
+              <button
+                type="button"
+                class="bg-btn"
+                data-bg="camera"
+                aria-pressed="false"
+              >
+                <span aria-hidden="true">◉</span> Camera
+              </button>
+            </div>
+          </fieldset>
+        </div>
 
-      <button class="btn-primary" onclick="startGame()">START</button>
-      <button class="btn-rules" onclick="showRules()">How to play</button>
+        <div class="menu-actions">
+          <button type="button" class="btn-primary" id="start-game-btn">
+            Start game
+          </button>
+          <button type="button" class="btn-secondary" id="show-rules-btn">
+            How to play
+          </button>
+        </div>
+        <p class="permission-note" id="permission-note">
+          Camera and microphone permissions are requested when the game starts.
+        </p>
+      </main>
     </div>
 
     <!-- ══ RULES ══ -->
-    <div id="screen-rules" class="screen hidden">
-      <div class="rules-card">
+    <div
+      id="screen-rules"
+      class="screen hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rules-title"
+    >
+      <div class="rules-card" tabindex="-1">
         <h2 id="rules-title">HOW TO PLAY</h2>
         <div class="rules-grid">
           <div class="rules-spell">
@@ -132,10 +173,7 @@
           <div class="rules-spell">
             <div class="rules-spell-header">
               <span class="rules-spell-icon">🕳️</span>
-              <span
-                class="rules-spell-name"
-                style="color: #a78bfa"
-                id="r-blackhole-name"
+              <span class="rules-spell-name c-blackhole" id="r-blackhole-name"
                 >BLACK HOLE</span
               >
               <span class="rules-spell-cd">CD: 10s</span>
@@ -182,14 +220,22 @@
             >
           </div>
         </div>
-        <div style="text-align: center; margin-top: 22px">
-          <button class="btn-primary" onclick="hideRules()">GOT IT</button>
+        <div class="rules-actions">
+          <button type="button" class="btn-primary" id="hide-rules-btn">
+            Got it
+          </button>
         </div>
       </div>
     </div>
 
     <!-- ══ GAME OVER ══ -->
-    <div id="screen-gameover" class="screen hidden">
+    <div
+      id="screen-gameover"
+      class="screen hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="go-title"
+    >
       <div class="go-card">
         <div class="go-title" id="go-title">GAME OVER</div>
         <div class="go-record-badge" id="go-record">✦ NEW RECORD ✦</div>
@@ -215,14 +261,14 @@
             ><span class="go-stat-value" id="go-best">0</span>
           </div>
         </div>
-        <button class="btn-primary" onclick="restartGame()" id="go-btn">
+        <button type="button" class="btn-primary" id="go-btn">
           PLAY AGAIN
         </button>
       </div>
     </div>
 
     <!-- ══ HUD ══ -->
-    <div id="hud" class="hidden">
+    <div id="hud" class="hidden" aria-live="polite">
       <!-- Score — top left -->
       <div class="hud-score">
         <span class="hud-score-label">SCORE</span>
@@ -237,17 +283,20 @@
       <div class="hud-level">
         <span class="hud-level-label">LEVEL</span>
         <span class="level-value" id="levelVal">×1</span>
+        <div class="level-progress" aria-hidden="true">
+          <div id="levelProgress"></div>
+        </div>
       </div>
     </div>
 
     <!-- Gesture badge -->
-    <div class="gesture-badge hidden" id="gestureBadge">—</div>
+    <div class="gesture-badge hidden" id="gestureBadge" role="status">—</div>
 
     <!-- Wave badge -->
     <div class="wave-badge hidden" id="waveBadge">WAVE 1</div>
 
     <!-- Voice flash -->
-    <div class="voice-flash" id="voiceFlash"></div>
+    <div class="voice-flash" id="voiceFlash" aria-live="assertive"></div>
 
     <!-- Bottom HUD: spells + HP -->
     <div class="bottom-hud hidden" id="spellsBar">
@@ -302,90 +351,37 @@
 
     <!-- Mic dot + status -->
     <div class="mic-dot" id="micDot"></div>
-    <div id="micStatusBadge"></div>
+    <div id="micStatusBadge" role="status" aria-live="polite"></div>
 
     <!-- ══ PAUSE ══ -->
     <div
       id="screen-pause"
-      class="screen hidden"
-      style="background: rgba(6, 8, 16, 0.85); backdrop-filter: blur(6px)"
+      class="screen screen-overlay hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pause-title"
     >
-      <div class="go-card" style="gap: 18px">
-        <div class="go-title" style="font-size: 2rem">⏸ PAUSE</div>
-        <button class="btn-primary" onclick="resumeGame()" style="width: 220px">
+      <div class="go-card pause-card">
+        <div class="go-title pause-title" id="pause-title">⏸ PAUSE</div>
+        <button type="button" class="btn-primary" id="resume-game-btn">
           ▶ RESUME
         </button>
-        <button
-          class="btn-rules"
-          onclick="quitToMenu()"
-          style="width: 220px; margin-top: 4px"
-        >
+        <button type="button" class="btn-secondary" id="quit-menu-btn">
           🏠 MAIN MENU
         </button>
-        <p
-          style="
-            color: rgba(255, 255, 255, 0.3);
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 0.85rem;
-            margin-top: 8px;
-          "
-        >
+        <p class="pause-help">
           Press
-          <kbd
-            style="
-              background: rgba(255, 255, 255, 0.1);
-              padding: 2px 6px;
-              border-radius: 4px;
-              color: #fff;
-            "
-            >Esc</kbd
-          >
+          <kbd>Esc</kbd>
           &nbsp;or say <em>"resume"</em> / <em>"reprendre"</em>
         </p>
       </div>
     </div>
 
     <!-- ══ HAND LOST OVERLAY ══ -->
-    <div
-      id="hand-lost-overlay"
-      style="
-        display: none;
-        position: fixed;
-        inset: 0;
-        background: rgba(6, 8, 16, 0.92);
-        backdrop-filter: blur(4px);
-        z-index: 500;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 20px;
-      "
-    >
-      <div
-        style="font-size: 3rem; animation: handPulse 1.2s ease-in-out infinite"
-      >
-        ✋
-      </div>
-      <div
-        style="
-          font-family: 'Orbitron', sans-serif;
-          font-size: 1.1rem;
-          color: #fff;
-          letter-spacing: 0.1em;
-        "
-        id="hand-lost-msg"
-      >
-        MAIN NON DÉTECTÉE
-      </div>
-      <div
-        style="
-          font-family: 'Rajdhani', sans-serif;
-          font-size: 0.85rem;
-          color: rgba(255, 255, 255, 0.4);
-        "
-      >
-        Replacez votre main devant la caméra
-      </div>
+    <div id="hand-lost-overlay" role="alertdialog" aria-live="assertive">
+      <div class="hand-lost-icon" aria-hidden="true">✋</div>
+      <div class="hand-lost-title" id="hand-lost-msg">MAIN NON DÉTECTÉE</div>
+      <div class="hand-lost-copy">Replacez votre main devant la caméra</div>
     </div>
 
     <!-- Wave announce -->

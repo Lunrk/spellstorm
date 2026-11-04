@@ -13,76 +13,35 @@ import {
   SPECIAL_UNLOCK_WAVES,
 } from './src/config';
 import type { GameState } from './src/config';
+import { LANG } from './src/i18n';
+import {
+  sndDamage,
+  sndFire,
+  sndFreeze,
+  sndHeal,
+  sndLevelUp,
+  sndLightning,
+  sndPoison,
+  sndProjectileDestroy,
+  sndShield,
+  sndTargetDeath,
+  sndWave,
+  startMusic,
+  stopMusic,
+} from './src/audio';
+import type { Language } from './src/i18n';
+import { SpeechController } from './src/speech';
+import {
+  detectGesture,
+  detectSweep,
+  palmCtr,
+  palmSz,
+  resetGestureTracking,
+  smoothGesture,
+} from './src/gesture';
 
 /* ── LANGUAGE ─────────────────────────────────────────────────── */
-const LANG = {
-  en: {
-    spells: {
-      shield: ['shield', 'protect', 'barrier', 'defense'],
-      fire: ['fire', 'burn', 'ignite', 'flame'],
-      lightning: ['lightning', 'thunder', 'bolt', 'zap'],
-      poison: ['poison', 'toxic', 'venom'],
-      heal: ['heal', 'health', 'cure', 'restore'],
-      freeze: ['freeze', 'ice', 'frost', 'cold'],
-      blackhole: [
-        'blackhole',
-        'black hole',
-        'void',
-        'vortex',
-        'singularity',
-        'nova',
-        'gravity',
-        'abyss',
-      ],
-    },
-    ui: {
-      shield: 'SHIELD',
-      fire: 'FIRE',
-      lightning: 'LIGHTNING',
-      poison: 'POISON',
-      freeze: 'FREEZE',
-      heal: 'HEAL',
-      gesture_pointing: 'POINTING',
-      gesture_open: 'OPEN HAND',
-      wave: 'WAVE',
-      gameover: 'GAME OVER',
-      newrecord: 'NEW RECORD',
-    },
-  },
-  fr: {
-    spells: {
-      shield: ['bouclier', 'protection', 'barriere', 'defense', 'défense'],
-      fire: ['flamme', 'feu', 'brulure', 'bruler', 'incendie'],
-      lightning: ['eclair', 'foudre', 'tonnerre'],
-      poison: ['poison', 'toxique', 'venin'],
-      heal: ['soin', 'guerir', 'sante', 'soigner'],
-      freeze: ['gel', 'geler', 'glace', 'froid', 'congeler'],
-      blackhole: [
-        'trou noir',
-        'vortex',
-        'singularite',
-        'neant',
-        'gravite',
-        'abime',
-        'gouffre',
-      ],
-    },
-    ui: {
-      shield: 'BOUCLIER',
-      fire: 'BRULURE',
-      lightning: 'ÉCLAIR',
-      poison: 'POISON',
-      freeze: 'GEL',
-      heal: 'SOIN',
-      gesture_pointing: 'POINTAGE',
-      gesture_open: 'MAIN OUVERTE',
-      wave: 'VAGUE',
-      gameover: 'PARTIE TERMINÉE',
-      newrecord: 'NOUVEAU RECORD',
-    },
-  },
-};
-let currentLang = 'en';
+let currentLang: Language = 'en';
 function t(k) {
   return LANG[currentLang].ui[k] || k;
 }
@@ -202,559 +161,6 @@ let poisonActive = false,
 let handLost = false; // true when hand is off-screen during gameplay
 const HAND_LOST_DELAY = 1.2; // seconds before overlay appears — increase to be less sensitive
 let _handLostTimer = 0; // counts up while hand is missing
-let _pGesture = 'NONE',
-  _pFrames = 0,
-  _sGesture = 'NONE',
-  _lost = 0;
-const _sweepHist = [];
-
-/* ── SPEECH ───────────────────────────────────────────────────── */
-let recognition = null,
-  speechRunning = false,
-  speechStatus = 'idle';
-
-/* ═══════════════════════════════════════════════════════════════
-   GESTURE DETECTION
-   ═══════════════════════════════════════════════════════════════ */
-function d3(a, b) {
-  const dx = a.x - b.x,
-    dy = a.y - b.y,
-    dz = (a.z || 0) - (b.z || 0);
-  return Math.sqrt(dx * dx + dy * dy + dz * dz);
-}
-function ang3(a, b, c) {
-  const ab = [a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0)],
-    cb = [c.x - b.x, c.y - b.y, (c.z || 0) - (b.z || 0)];
-  const dot = ab[0] * cb[0] + ab[1] * cb[1] + ab[2] * cb[2];
-  return (
-    (Math.acos(
-      Math.min(
-        1,
-        Math.max(
-          -1,
-          dot / Math.max(Math.hypot(...ab) * Math.hypot(...cb), 1e-6),
-        ),
-      ),
-    ) *
-      180) /
-    Math.PI
-  );
-}
-function palmSz(lm) {
-  return d3(lm[0], lm[9]);
-}
-function palmCtr(lm) {
-  const p = [lm[0], lm[5], lm[9], lm[13], lm[17]];
-  return {
-    x: p.reduce((s, v) => s + v.x, 0) / 5,
-    y: p.reduce((s, v) => s + v.y, 0) / 5,
-  };
-}
-function fingerExt(lm, mcp, pip, dip, tip) {
-  const pA = ang3(lm[mcp], lm[pip], lm[dip]),
-    dA = ang3(lm[pip], lm[dip], lm[tip]);
-  return (
-    pA > 150 &&
-    dA > 145 &&
-    (d3(lm[tip], lm[0]) > d3(lm[pip], lm[0]) * 1.01 ||
-      d3(lm[tip], lm[mcp]) > d3(lm[dip], lm[mcp]) * 1.05)
-  );
-}
-function fingerFold(lm, mcp, pip, dip, tip) {
-  const pc = palmCtr(lm),
-    psz = palmSz(lm);
-  const pA = ang3(lm[mcp], lm[pip], lm[dip]),
-    dA = ang3(lm[pip], lm[dip], lm[tip]);
-  return (
-    (pA < 145 && dA < 150 && d3(lm[tip], lm[0]) < d3(lm[pip], lm[0]) * 1.02) ||
-    d3(lm[tip], pc) < psz * 0.8
-  );
-}
-function idxPoint(lm) {
-  const mcp = lm[5],
-    pip = lm[6],
-    dip = lm[7],
-    tip = lm[8],
-    psz = Math.max(palmSz(lm), 1e-6);
-  return (
-    ang3(mcp, pip, dip) > 140 &&
-    ang3(pip, dip, tip) > 135 &&
-    Math.hypot(tip.x - mcp.x, tip.y - mcp.y) > psz * 0.35 &&
-    Math.hypot(tip.x - lm[0].x, tip.y - lm[0].y) >
-    Math.hypot(pip.x - lm[0].x, pip.y - lm[0].y) * 1.05
-  );
-}
-function detectGesture(lm) {
-  if (
-    fingerExt(lm, 1, 2, 3, 4) &&
-    fingerExt(lm, 5, 6, 7, 8) &&
-    fingerExt(lm, 9, 10, 11, 12) &&
-    fingerExt(lm, 13, 14, 15, 16) &&
-    fingerExt(lm, 17, 18, 19, 20)
-  )
-    return 'OPEN_HAND';
-  if (
-    idxPoint(lm) &&
-    (fingerFold(lm, 9, 10, 11, 12) ||
-      fingerFold(lm, 13, 14, 15, 16) ||
-      fingerFold(lm, 17, 18, 19, 20))
-  )
-    return 'POINTING';
-  return 'NONE';
-}
-function detectSweep(pc) {
-  _sweepHist.push({ x: pc.x, y: pc.y, t: Date.now() });
-  if (_sweepHist.length > 8) _sweepHist.shift();
-  if (_sweepHist.length < 4) return false;
-  const o = _sweepHist[0],
-    c = _sweepHist[_sweepHist.length - 1],
-    dt = (c.t - o.t) / 1000;
-  return dt > 0.01 && Math.hypot(c.x - o.x, c.y - o.y) / dt > 0.28;
-}
-function smoothGesture(raw) {
-  if (raw === 'NONE' && _sGesture !== 'NONE' && _lost < 5) {
-    _lost++;
-    return _sGesture;
-  }
-  if (raw !== 'NONE') _lost = 0;
-  if (raw === _pGesture) _pFrames++;
-  else {
-    _pGesture = raw;
-    _pFrames = 1;
-  }
-  if (_pFrames >= 3) _sGesture = raw;
-  return _sGesture;
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   AUDIO ENGINE
-   ═══════════════════════════════════════════════════════════════ */
-let _ac = null,
-  _masterGain = null,
-  _musicNodes = [],
-  _musicPlaying = false;
-
-function getAC() {
-  if (!_ac) {
-    _ac = new (window.AudioContext || window.webkitAudioContext)();
-    _masterGain = _ac.createGain();
-    _masterGain.gain.value = 0.55;
-    _masterGain.connect(_ac.destination);
-  }
-  if (_ac.state === 'suspended') _ac.resume();
-  return _ac;
-}
-function chain(...nodes) {
-  for (let i = 0; i < nodes.length - 1; i++) nodes[i].connect(nodes[i + 1]);
-  nodes[nodes.length - 1].connect(_masterGain);
-  return nodes[0];
-}
-function makeNoise(ac, dur, color = 'white') {
-  const sr = ac.sampleRate,
-    len = Math.ceil(sr * dur);
-  const buf = ac.createBuffer(1, len, sr);
-  const d = buf.getChannelData(0);
-  let b0 = 0,
-    b1 = 0,
-    b2 = 0,
-    b3 = 0,
-    b4 = 0,
-    b5 = 0;
-  for (let i = 0; i < len; i++) {
-    const w = Math.random() * 2 - 1;
-    if (color === 'pink') {
-      b0 = 0.99886 * b0 + w * 0.0555179;
-      b1 = 0.99332 * b1 + w * 0.0750759;
-      b2 = 0.969 * b2 + w * 0.153852;
-      b3 = 0.8665 * b3 + w * 0.3104856;
-      b4 = 0.55 * b4 + w * 0.5329522;
-      b5 = -0.7616 * b5 - w * 0.016898;
-      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + w * 0.5362) * 0.11;
-    } else {
-      d[i] = w;
-    }
-  }
-  return buf;
-}
-function sndShield() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  const osc1 = ac.createOscillator();
-  osc1.type = 'sine';
-  osc1.frequency.setValueAtTime(320, now);
-  osc1.frequency.exponentialRampToValueAtTime(880, now + 0.08);
-  osc1.frequency.exponentialRampToValueAtTime(440, now + 0.35);
-  const osc2 = ac.createOscillator();
-  osc2.type = 'triangle';
-  osc2.frequency.setValueAtTime(80, now);
-  osc2.frequency.exponentialRampToValueAtTime(160, now + 0.15);
-  const g1 = ac.createGain();
-  g1.gain.setValueAtTime(0.4, now);
-  g1.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-  const g2 = ac.createGain();
-  g2.gain.setValueAtTime(0.5, now);
-  g2.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-  const ns = ac.createBufferSource();
-  ns.buffer = makeNoise(ac, 0.3);
-  const nsf = ac.createBiquadFilter();
-  nsf.type = 'bandpass';
-  nsf.frequency.value = 4000;
-  nsf.Q.value = 2;
-  const nsg = ac.createGain();
-  nsg.gain.setValueAtTime(0.15, now);
-  nsg.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-  chain(osc1, g1);
-  chain(osc2, g2);
-  chain(ns, nsf, nsg);
-  osc1.start(now);
-  osc1.stop(now + 0.4);
-  osc2.start(now);
-  osc2.stop(now + 0.3);
-  ns.start(now);
-  ns.stop(now + 0.3);
-}
-function sndFire() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  const ns = ac.createBufferSource();
-  ns.buffer = makeNoise(ac, 0.6, 'pink');
-  const f1 = ac.createBiquadFilter();
-  f1.type = 'bandpass';
-  f1.frequency.setValueAtTime(800, now);
-  f1.frequency.exponentialRampToValueAtTime(200, now + 0.5);
-  f1.Q.value = 1.5;
-  const g1 = ac.createGain();
-  g1.gain.setValueAtTime(0.6, now);
-  g1.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-  const ns2 = ac.createBufferSource();
-  ns2.buffer = makeNoise(ac, 0.3);
-  const f2 = ac.createBiquadFilter();
-  f2.type = 'highpass';
-  f2.frequency.value = 3000;
-  const g2 = ac.createGain();
-  g2.gain.setValueAtTime(0.2, now);
-  g2.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-  const osc = ac.createOscillator();
-  osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime(55, now);
-  osc.frequency.exponentialRampToValueAtTime(30, now + 0.5);
-  const g3 = ac.createGain();
-  g3.gain.setValueAtTime(0.25, now);
-  g3.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-  chain(ns, f1, g1);
-  chain(ns2, f2, g2);
-  chain(osc, g3);
-  ns.start(now);
-  ns.stop(now + 0.6);
-  ns2.start(now);
-  ns2.stop(now + 0.3);
-  osc.start(now);
-  osc.stop(now + 0.5);
-}
-function sndLightning() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  const ns = ac.createBufferSource();
-  ns.buffer = makeNoise(ac, 0.05);
-  const f1 = ac.createBiquadFilter();
-  f1.type = 'highpass';
-  f1.frequency.value = 1000;
-  const g1 = ac.createGain();
-  g1.gain.setValueAtTime(1.0, now);
-  g1.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-  const osc = ac.createOscillator();
-  osc.type = 'square';
-  osc.frequency.setValueAtTime(180, now);
-  osc.frequency.exponentialRampToValueAtTime(60, now + 0.3);
-  const g2 = ac.createGain();
-  g2.gain.setValueAtTime(0.3, now);
-  g2.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-  const osc2 = ac.createOscillator();
-  osc2.type = 'sawtooth';
-  osc2.frequency.setValueAtTime(1200, now);
-  osc2.frequency.exponentialRampToValueAtTime(200, now + 0.2);
-  const g3 = ac.createGain();
-  g3.gain.setValueAtTime(0.4, now);
-  g3.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-  chain(ns, f1, g1);
-  chain(osc, g2);
-  chain(osc2, g3);
-  ns.start(now);
-  ns.stop(now + 0.05);
-  osc.start(now);
-  osc.stop(now + 0.35);
-  osc2.start(now);
-  osc2.stop(now + 0.2);
-}
-function sndPoison() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  const osc = ac.createOscillator();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(220, now);
-  osc.frequency.setValueAtTime(180, now + 0.1);
-  osc.frequency.setValueAtTime(260, now + 0.2);
-  osc.frequency.setValueAtTime(200, now + 0.3);
-  const g1 = ac.createGain();
-  g1.gain.setValueAtTime(0.25, now);
-  g1.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-  const ns = ac.createBufferSource();
-  ns.buffer = makeNoise(ac, 0.5, 'pink');
-  const f1 = ac.createBiquadFilter();
-  f1.type = 'bandpass';
-  f1.frequency.value = 600;
-  f1.Q.value = 3;
-  const g2 = ac.createGain();
-  g2.gain.setValueAtTime(0.3, now);
-  g2.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-  chain(osc, g1);
-  chain(ns, f1, g2);
-  osc.start(now);
-  osc.stop(now + 0.5);
-  ns.start(now);
-  ns.stop(now + 0.5);
-}
-function sndFreeze() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  for (let i = 0; i < 5; i++) {
-    const osc = ac.createOscillator();
-    osc.type = 'sine';
-    const baseF = 800 + i * 300;
-    osc.frequency.setValueAtTime(baseF, now + i * 0.02);
-    osc.frequency.exponentialRampToValueAtTime(
-      baseF * 0.3,
-      now + 0.5 + i * 0.02,
-    );
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.12, now + i * 0.02);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.5 + i * 0.02);
-    chain(osc, g);
-    osc.start(now + i * 0.02);
-    osc.stop(now + 0.6 + i * 0.02);
-  }
-  const ns = ac.createBufferSource();
-  ns.buffer = makeNoise(ac, 0.12);
-  const f1 = ac.createBiquadFilter();
-  f1.type = 'highpass';
-  f1.frequency.value = 5000;
-  const g1 = ac.createGain();
-  g1.gain.setValueAtTime(0.3, now);
-  g1.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-  chain(ns, f1, g1);
-  ns.start(now);
-  ns.stop(now + 0.12);
-}
-function sndHeal() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  [261, 329, 392, 523].forEach((f, i) => {
-    const osc = ac.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.value = f;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0, now + i * 0.07);
-    g.gain.linearRampToValueAtTime(0.3, now + i * 0.07 + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.4);
-    chain(osc, g);
-    osc.start(now + i * 0.07);
-    osc.stop(now + i * 0.07 + 0.4);
-  });
-}
-function sndProjectileDestroy() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  const osc = ac.createOscillator();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(400, now);
-  osc.frequency.exponentialRampToValueAtTime(100, now + 0.15);
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0.2, now);
-  g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-  chain(osc, g);
-  osc.start(now);
-  osc.stop(now + 0.15);
-}
-function sndTargetDeath() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  const ns = ac.createBufferSource();
-  ns.buffer = makeNoise(ac, 0.2, 'pink');
-  const f1 = ac.createBiquadFilter();
-  f1.type = 'bandpass';
-  f1.frequency.value = 300;
-  f1.Q.value = 2;
-  const g1 = ac.createGain();
-  g1.gain.setValueAtTime(0.4, now);
-  g1.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-  chain(ns, f1, g1);
-  ns.start(now);
-  ns.stop(now + 0.2);
-}
-function sndDamage() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  const ns = ac.createBufferSource();
-  ns.buffer = makeNoise(ac, 0.1);
-  const f1 = ac.createBiquadFilter();
-  f1.type = 'lowpass';
-  f1.frequency.value = 400;
-  const g1 = ac.createGain();
-  g1.gain.setValueAtTime(0.5, now);
-  g1.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-  const osc = ac.createOscillator();
-  osc.type = 'sawtooth';
-  osc.frequency.value = 60;
-  const g2 = ac.createGain();
-  g2.gain.setValueAtTime(0.4, now);
-  g2.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-  chain(ns, f1, g1);
-  chain(osc, g2);
-  ns.start(now);
-  ns.stop(now + 0.1);
-  osc.start(now);
-  osc.stop(now + 0.2);
-}
-function sndLevelUp() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  [523, 659, 784, 1047].forEach((f, i) => {
-    const osc = ac.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.value = f;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.2, now + i * 0.05);
-    g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.2);
-    chain(osc, g);
-    osc.start(now + i * 0.05);
-    osc.stop(now + i * 0.05 + 0.2);
-  });
-}
-function sndWave() {
-  const ac = getAC(),
-    now = ac.currentTime;
-  const osc = ac.createOscillator();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(80, now);
-  osc.frequency.exponentialRampToValueAtTime(30, now + 0.6);
-  const g1 = ac.createGain();
-  g1.gain.setValueAtTime(0.5, now);
-  g1.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
-  const ns = ac.createBufferSource();
-  ns.buffer = makeNoise(ac, 0.3, 'pink');
-  const f1 = ac.createBiquadFilter();
-  f1.type = 'bandpass';
-  f1.frequency.value = 200;
-  const g2 = ac.createGain();
-  g2.gain.setValueAtTime(0.3, now);
-  g2.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-  chain(osc, g1);
-  chain(ns, f1, g2);
-  osc.start(now);
-  osc.stop(now + 0.7);
-  ns.start(now);
-  ns.stop(now + 0.3);
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   AMBIENT MUSIC
-   ═══════════════════════════════════════════════════════════════ */
-function startMusic() {
-  if (_musicPlaying) return;
-  _musicPlaying = true;
-  const ac = getAC();
-  _musicNodes = [];
-  const musicGain = ac.createGain();
-  musicGain.gain.value = 0.22;
-  musicGain.connect(_masterGain);
-  _musicNodes.push(musicGain);
-  [55, 82.4, 110].forEach((f, i) => {
-    const osc = ac.createOscillator();
-    osc.type = i === 0 ? 'sine' : 'triangle';
-    osc.frequency.value = f;
-    const lfo = ac.createOscillator();
-    lfo.type = 'sine';
-    lfo.frequency.value = 0.3 + i * 0.07;
-    const lfoGain = ac.createGain();
-    lfoGain.gain.value = 1.5;
-    lfo.connect(lfoGain);
-    lfoGain.connect(osc.frequency);
-    const g = ac.createGain();
-    g.gain.value = i === 0 ? 0.18 : 0.08;
-    osc.connect(g);
-    g.connect(musicGain);
-    osc.start();
-    lfo.start();
-    _musicNodes.push(osc, lfo, lfoGain, g);
-  });
-  [220, 277.2, 329.6, 440].forEach((f, i) => {
-    const osc = ac.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.value = f + (Math.random() - 0.5) * 2;
-    const g = ac.createGain();
-    g.gain.value = 0.04;
-    const lfo = ac.createOscillator();
-    lfo.type = 'sine';
-    lfo.frequency.value = 0.15 + i * 0.04;
-    const lfoG = ac.createGain();
-    lfoG.gain.value = 0.03;
-    lfo.connect(lfoG);
-    lfoG.connect(g.gain);
-    osc.connect(g);
-    g.connect(musicGain);
-    osc.start();
-    lfo.start();
-    _musicNodes.push(osc, lfo, lfoG, g);
-  });
-  const arpNotes = [
-    220, 261.6, 293.7, 329.6, 392, 440, 392, 329.6, 293.7, 261.6,
-  ];
-  const arpSpeed = 0.35;
-  let arpStep = 0;
-  function scheduleArp() {
-    if (!_musicPlaying) return;
-    const now = ac.currentTime,
-      freq = arpNotes[arpStep++ % arpNotes.length];
-    const osc = ac.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.value = freq;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0, now);
-    g.gain.linearRampToValueAtTime(0.06, now + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.001, now + arpSpeed * 0.85);
-    osc.connect(g);
-    g.connect(musicGain);
-    osc.start(now);
-    osc.stop(now + arpSpeed);
-    setTimeout(scheduleArp, arpSpeed * 1000 * 0.98);
-  }
-  scheduleArp();
-  function scheduleBass() {
-    if (!_musicPlaying) return;
-    const now = ac.currentTime;
-    const osc = ac.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.value = 55;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.22, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-    osc.connect(g);
-    g.connect(musicGain);
-    osc.start(now);
-    osc.stop(now + 0.4);
-    setTimeout(scheduleBass, 800 + Math.random() * 400);
-  }
-  scheduleBass();
-}
-function stopMusic() {
-  _musicPlaying = false;
-  _musicNodes.forEach((n) => {
-    try {
-      n.stop ? n.stop() : n.disconnect();
-    } catch (e) { }
-  });
-  _musicNodes = [];
-}
 
 /* ═══════════════════════════════════════════════════════════════
    ENTITIES
@@ -2424,186 +1830,17 @@ function updateHUD() {
 /* ═══════════════════════════════════════════════════════════════
    SPEECH
    ═══════════════════════════════════════════════════════════════ */
-function updateMicUI() {
-  const dot = document.getElementById('micDot'),
-    badge = document.getElementById('micStatusBadge');
-  dot.className = 'mic-dot';
-  badge.style.display = 'none';
-  if (speechStatus === 'running' || speechStatus === 'requesting')
-    dot.classList.add('listening');
-  else if (speechStatus === 'denied') {
-    dot.style.background = '#f87171';
-    badge.textContent = '🎤 Mic blocked — check browser permissions';
-    badge.style.display = 'block';
-  } else if (speechStatus === 'unsupported') {
-    dot.style.background = '#f59e0b';
-    badge.textContent = '⚠️ Voice not supported — use Chrome or Edge';
-    badge.style.display = 'block';
-  }
-}
-async function requestMicPermission() {
-  speechStatus = 'requesting';
-  updateMicUI();
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-    s.getTracks().forEach((t) => t.stop());
-    speechStatus = 'granted';
-    updateMicUI();
-    return true;
-  } catch (e) {
-    console.warn('Mic denied:', e);
-    speechStatus = 'denied';
-    updateMicUI();
-    return false;
-  }
-}
-function initSpeech() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) {
-    speechStatus = 'unsupported';
-    updateMicUI();
-    return false;
-  }
-  if (recognition) {
-    try {
-      recognition.stop();
-    } catch (e) { }
-  }
-  recognition = new SR();
-  recognition.continuous = true;
-  recognition.interimResults = true;
-  recognition.lang = currentLang === 'fr' ? 'fr-FR' : 'en-US';
-  recognition.maxAlternatives = 3;
-  const scd = {};
-  recognition.onstart = () => {
-    speechStatus = 'running';
-    updateMicUI();
-  };
-  recognition.onresult = (e) => {
-    document.getElementById('micDot').classList.add('active');
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      // Only act on final results for pause/resume — avoids double-trigger from interim
-      const isFinal = e.results[i].isFinal;
-      for (let a = 0; a < e.results[i].length; a++) {
-        const norm = (s) =>
-          s
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .toLowerCase();
-        const tx = norm(e.results[i][a].transcript.trim());
-        const spellEntries = [];
-        for (const [k, words] of Object.entries(LANG[currentLang].spells) as [
-          string,
-          string[],
-        ][])
-          for (const w of words) spellEntries.push({ k, w: norm(w) });
-        // Pause/resume — final results only + debounce 2s
-        if (isFinal) {
-          const pauseTriggers =
-            currentLang === 'fr'
-              ? ['pause', 'stop', 'reprendre']
-              : ['pause', 'stop', 'resume'];
-          const now = Date.now();
-          if (
-            (tx.includes(pauseTriggers[0]) || tx.includes(pauseTriggers[1])) &&
-            gameState === STATE.PLAYING &&
-            now - (scd['_pause'] || 0) > 2000
-          ) {
-            scd['_pause'] = now;
-            pauseGame();
-            break;
-          }
-          if (
-            tx.includes(pauseTriggers[2]) &&
-            gameState === STATE.PAUSED &&
-            now - (scd['_pause'] || 0) > 2000
-          ) {
-            scd['_pause'] = now;
-            resumeGame();
-            break;
-          }
-          // "pause" also resumes if already paused (toggle)
-          if (
-            (tx.includes('pause') || tx.includes('stop')) &&
-            gameState === STATE.PAUSED &&
-            now - (scd['_pause'] || 0) > 2000
-          ) {
-            scd['_pause'] = now;
-            resumeGame();
-            break;
-          }
-        }
-        if (gameState !== STATE.PLAYING) continue;
-        spellEntries.sort((a, b) => b.w.length - a.w.length);
-        for (const { k, w } of spellEntries) {
-          if (tx.includes(w)) {
-            const now = Date.now();
-            if (now - (scd[k] || 0) < 1500) continue;
-            scd[k] = now;
-            executeSpell(k);
-            break;
-          }
-        }
-      }
-    }
-    setTimeout(
-      () => document.getElementById('micDot').classList.remove('active'),
-      500,
-    );
-  };
-  recognition.onend = () => {
-    if (speechRunning)
-      setTimeout(() => {
-        try {
-          recognition.start();
-        } catch (e) { }
-      }, 300);
-    else {
-      speechStatus = 'granted';
-      updateMicUI();
-    }
-  };
-  recognition.onerror = (e) => {
-    console.warn('Speech:', e.error);
-    if (
-      ['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)
-    ) {
-      speechStatus = 'denied';
-      speechRunning = false;
-      updateMicUI();
-    }
-  };
-  return true;
-}
-async function startSpeech() {
-  if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
-    speechStatus = 'unsupported';
-    updateMicUI();
-    return;
-  }
-  if (!(await requestMicPermission())) return;
-  if (!recognition && !initSpeech()) return;
-  else if (recognition)
-    recognition.lang = currentLang === 'fr' ? 'fr-FR' : 'en-US';
-  speechRunning = true;
-  try {
-    recognition.start();
-  } catch (e) {
-    if (e.name !== 'InvalidStateError') {
-      speechStatus = 'denied';
-      updateMicUI();
-    }
-  }
-}
-function stopSpeech() {
-  speechRunning = false;
-  if (!recognition) return;
-  try {
-    recognition.stop();
-  } catch (e) { }
-  speechStatus = 'idle';
-  updateMicUI();
-}
+const speechController = new SpeechController({
+  getLanguage: () => currentLang,
+  getGameState: () => gameState,
+  onPause: pauseGame,
+  onResume: resumeGame,
+  onSpell: executeSpell,
+});
+
+const startSpeech = () => speechController.start();
+const stopSpeech = () => speechController.stop();
+
 function executeSpell(k) {
   if (gameState !== STATE.PLAYING) return;
   if (k === 'shield') castShield();
@@ -2731,11 +1968,7 @@ function startGame() {
   indexTip = null;
   indexDir = null;
   palmCenter = null;
-  _pGesture = 'NONE';
-  _pFrames = 0;
-  _sGesture = 'NONE';
-  _lost = 0;
-  _sweepHist.length = 0;
+  resetGestureTracking();
   showScreen(null);
   ['hud', 'waveBadge', 'gestureBadge', 'spellsBar', 'hpWrap'].forEach((id) =>
     document.getElementById(id).classList.remove('hidden'),
@@ -2846,9 +2079,11 @@ function hideHandLost() {
 }
 function showRules() {
   showScreen('rules');
+  document.querySelector<HTMLElement>('.rules-card')?.focus();
 }
 function hideRules() {
   showScreen('title');
+  document.getElementById('show-rules-btn')?.focus();
 }
 
 function pauseGame() {
@@ -2857,6 +2092,7 @@ function pauseGame() {
   cancelAnimationFrame(raf);
   stopPoison();
   document.getElementById('screen-pause').classList.remove('hidden');
+  document.getElementById('resume-game-btn')?.focus();
 }
 function resumeGame() {
   if (gameState !== STATE.PAUSED) return;
@@ -2879,22 +2115,36 @@ function quitToMenu() {
 }
 
 /* ── Lang ─────────────────────────────────────────────────────── */
-function selectLang(lang) {
+function selectLang(lang: Language) {
   currentLang = lang;
+  document.documentElement.lang = lang;
   localStorage.setItem('ss_lang', lang);
   document
     .querySelectorAll<HTMLElement>('.lang-btn')
-    .forEach((b) => b.classList.toggle('selected', b.dataset.lang === lang));
+    .forEach((button) => {
+      const selected = button.dataset.lang === lang;
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
   updateRulesText();
 }
 function updateRulesText() {
   const en = currentLang === 'en';
-  document.querySelector('.btn-rules').textContent = en
+  document.getElementById('show-rules-btn').textContent = en
     ? 'How to play'
     : 'Comment jouer';
-  document.querySelector('#screen-title .btn-primary').textContent = en
-    ? 'START'
+  document.getElementById('start-game-btn').textContent = en
+    ? 'Start game'
     : 'JOUER';
+  document.getElementById('language-label').textContent = en
+    ? 'Language'
+    : 'Langue';
+  document.getElementById('background-label').textContent = en
+    ? 'Background'
+    : 'Arrière-plan';
+  document.getElementById('permission-note').textContent = en
+    ? 'Camera and microphone permissions are requested when the game starts.'
+    : 'Les autorisations caméra et micro sont demandées au lancement du jeu.';
   const texts = {
     'r-shield-name': en ? 'SHIELD' : 'BOUCLIER',
     'r-fire-name': en ? 'FIRE' : 'BRULURE',
@@ -2997,12 +2247,16 @@ function updateSpellNames() {
 }
 
 /* ── BG selector ──────────────────────────────────────────────── */
-function selectBg(mode) {
+function selectBg(mode: 'virtual' | 'camera') {
   bgMode = mode;
   localStorage.setItem('ss_bg', mode);
   document
     .querySelectorAll<HTMLElement>('.bg-btn')
-    .forEach((b) => b.classList.toggle('selected', b.dataset.bg === mode));
+    .forEach((button) => {
+      const selected = button.dataset.bg === mode;
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
 }
 
 /* ── UI helpers ───────────────────────────────────────────────── */
@@ -3050,33 +2304,42 @@ function announceWave(silent = false) {
   if (savedBg === 'camera' || savedBg === 'virtual') bgMode = savedBg;
 })();
 showScreen('title');
+document.documentElement.lang = currentLang;
 updateRulesText();
 // Escape key toggles pause
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (gameState === STATE.PLAYING) pauseGame();
+    if (!document.getElementById('screen-rules').classList.contains('hidden'))
+      hideRules();
+    else if (gameState === STATE.PLAYING) pauseGame();
     else if (gameState === STATE.PAUSED) resumeGame();
   }
 });
 document
   .querySelectorAll<HTMLElement>('.lang-btn')
-  .forEach((b) =>
-    b.classList.toggle('selected', b.dataset.lang === currentLang),
-  );
+  .forEach((button) => {
+    const selected = button.dataset.lang === currentLang;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+    button.addEventListener('click', () =>
+      selectLang(button.dataset.lang as Language),
+    );
+  });
 document
   .querySelectorAll<HTMLElement>('.bg-btn')
-  .forEach((b) => b.classList.toggle('selected', b.dataset.bg === bgMode));
+  .forEach((button) => {
+    const selected = button.dataset.bg === bgMode;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+    button.addEventListener('click', () =>
+      selectBg(button.dataset.bg as 'virtual' | 'camera'),
+    );
+  });
 handCanvas.style.display = 'block';
 
-// The original markup uses inline handlers. Expose only the public UI actions
-// while keeping the rest of the game private inside the ES module.
-Object.assign(window, {
-  hideRules,
-  quitToMenu,
-  restartGame,
-  resumeGame,
-  selectBg,
-  selectLang,
-  showRules,
-  startGame,
-});
+document.getElementById('start-game-btn').addEventListener('click', startGame);
+document.getElementById('show-rules-btn').addEventListener('click', showRules);
+document.getElementById('hide-rules-btn').addEventListener('click', hideRules);
+document.getElementById('go-btn').addEventListener('click', restartGame);
+document.getElementById('resume-game-btn').addEventListener('click', resumeGame);
+document.getElementById('quit-menu-btn').addEventListener('click', quitToMenu);
