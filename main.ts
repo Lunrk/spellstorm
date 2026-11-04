@@ -1,6 +1,18 @@
 /* ═══════════════════════════════════════════════════════════════
-   SPELL STORM — main.js
+   SPELL STORM — TypeScript edition
    ═══════════════════════════════════════════════════════════════ */
+
+import {
+  BASE_PROJECTILE_INTERVAL,
+  BOSS_WAVE_INTERVAL,
+  COOLDOWNS,
+  GAME_STATE,
+  MAX_WAVE,
+  SPECIAL_SPAWN_CHANCE,
+  SPECIAL_TYPES,
+  SPECIAL_UNLOCK_WAVES,
+} from './src/config';
+import type { GameState } from './src/config';
 
 /* ── LANGUAGE ─────────────────────────────────────────────────── */
 const LANG = {
@@ -83,11 +95,11 @@ function tSpell(k) {
 let bgMode = 'virtual';
 
 /* ── CANVAS ───────────────────────────────────────────────────── */
-const gameCanvas = document.getElementById('gameCanvas');
-const handCanvas = document.getElementById('handCanvas');
+const gameCanvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
+const handCanvas = document.getElementById('handCanvas') as HTMLCanvasElement;
 const gCtx = gameCanvas.getContext('2d');
 const hCtx = handCanvas.getContext('2d');
-const video = document.getElementById('video');
+const video = document.getElementById('video') as HTMLVideoElement;
 
 function resizeCanvases() {
   gameCanvas.width = handCanvas.width = window.innerWidth;
@@ -97,14 +109,8 @@ window.addEventListener('resize', resizeCanvases);
 resizeCanvases();
 
 /* ── STATE ────────────────────────────────────────────────────── */
-const STATE = {
-  TITLE: 'title',
-  PLAYING: 'playing',
-  PAUSED: 'paused',
-  GAMEOVER: 'gameover',
-  VICTORY: 'victory',
-};
-let gameState = STATE.TITLE;
+const STATE = GAME_STATE;
+let gameState: GameState = STATE.TITLE;
 let hp = 100,
   score = 0,
   kills = 0,
@@ -126,8 +132,8 @@ function addKill() {
   if (levelKills >= killsToLevel(level)) {
     level++;
     levelKills = 0;
-    hp = 100; // FIX 1: full heal on level-up
-    showLevelUp(); // FIX 1: was a TODO
+    hp = 100;
+    showLevelUp();
   }
   score += Math.floor(10 * wave * (1 + level * 0.1));
 }
@@ -142,15 +148,7 @@ let targets = [],
   dmgNumbers = [];
 
 /* ── COOLDOWNS ────────────────────────────────────────────────── */
-const CD = {
-  shield: 4000,
-  fire: 3000,
-  lightning: 5000,
-  poison: 6000,
-  heal: 5000,
-  freeze: 8000,
-  blackhole: 10000,
-};
+const CD = COOLDOWNS;
 const cdTimer = {
   shield: 0,
   fire: 0,
@@ -171,20 +169,11 @@ function cdLeft(s) {
 }
 
 /* ── SPECIAL ENEMIES ─────────────────────────────────────────── */
-const MAX_WAVE = 20;
 // Which special types are unlocked per wave threshold
 // healer: wave 1+, bomb: wave 6+, accelerator: wave 11+, blocker: wave 16+
 // Shuffle special types at load so unlock order is random each run
-const SPECIAL_TYPES = (() => {
-  const arr = ['healer', 'bomb', 'accelerator', 'blocker'];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-})();
-const SPECIAL_UNLOCK = [1, 6, 11, 16]; // min wave to appear (paired by index with shuffled SPECIAL_TYPES)
-const SPECIAL_CHANCE = 0.18; // probability per spawn that it's a special
+const SPECIAL_UNLOCK = SPECIAL_UNLOCK_WAVES; // min wave to appear (paired by index with shuffled SPECIAL_TYPES)
+const SPECIAL_CHANCE = SPECIAL_SPAWN_CHANCE; // probability per spawn that it's a special
 
 // Blocked spells: { spellKey: timestamp when block expires }
 let blockedSpells = {};
@@ -1607,7 +1596,7 @@ function takeDamage(amount) {
 /* ═══════════════════════════════════════════════════════════════
    WAVE / DIFFICULTY
    ═══════════════════════════════════════════════════════════════ */
-const BASE_PROJ_INT = 3.5;
+const BASE_PROJ_INT = BASE_PROJECTILE_INTERVAL;
 let tSpawnTimer = 0,
   pSpawnTimer = 0,
   tSpawnInt = 6,
@@ -1617,7 +1606,7 @@ let tSpawnTimer = 0,
 let bossActive = false,
   bossSpawnPending = false;
 
-const BOSS_WAVE = 5; // boss every 5 waves
+const BOSS_WAVE = BOSS_WAVE_INTERVAL; // boss every 5 waves
 
 function isBossWave(w) {
   return w > 0 && w % BOSS_WAVE === 0;
@@ -2420,7 +2409,7 @@ function updateHUD() {
       slot.classList.remove('ready');
       slot.classList.add('blocked');
     } else if (left > 0) {
-      el.textContent = Math.ceil(left / 1000);
+      el.textContent = String(Math.ceil(left / 1000));
       el.classList.remove('done');
       slot.classList.remove('ready');
       slot.classList.remove('blocked');
@@ -2503,7 +2492,10 @@ function initSpeech() {
             .toLowerCase();
         const tx = norm(e.results[i][a].transcript.trim());
         const spellEntries = [];
-        for (const [k, words] of Object.entries(LANG[currentLang].spells))
+        for (const [k, words] of Object.entries(LANG[currentLang].spells) as [
+          string,
+          string[],
+        ][])
           for (const w of words) spellEntries.push({ k, w: norm(w) });
         // Pause/resume — final results only + debounce 2s
         if (isFinal) {
@@ -2771,7 +2763,7 @@ function victoryGame() {
   const isRec = score > bestScore;
   if (isRec) {
     bestScore = score;
-    localStorage.setItem('spellstorm_best', bestScore);
+    localStorage.setItem('spellstorm_best', String(bestScore));
   }
   const secs = Math.floor(gameTime);
   document.getElementById('go-title').textContent =
@@ -2783,7 +2775,7 @@ function victoryGame() {
   document.getElementById('go-score').textContent = score.toLocaleString();
   document.getElementById('go-time').textContent =
     Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
-  document.getElementById('go-kills').textContent = kills;
+  document.getElementById('go-kills').textContent = String(kills);
   document.getElementById('go-level').textContent = 'LVL ' + level;
   document.getElementById('go-best').textContent = bestScore.toLocaleString();
   showScreen('gameover');
@@ -2800,7 +2792,7 @@ function endGame() {
   const isRec = score > bestScore;
   if (isRec) {
     bestScore = score;
-    localStorage.setItem('spellstorm_best', bestScore);
+    localStorage.setItem('spellstorm_best', String(bestScore));
   }
   const secs = Math.floor(gameTime);
   document.getElementById('go-title').textContent = isRec
@@ -2813,7 +2805,7 @@ function endGame() {
   document.getElementById('go-score').textContent = score.toLocaleString();
   document.getElementById('go-time').textContent =
     Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
-  document.getElementById('go-kills').textContent = kills;
+  document.getElementById('go-kills').textContent = String(kills);
   document.getElementById('go-level').textContent = 'LVL ' + level;
   document.getElementById('go-best').textContent = bestScore.toLocaleString();
   showScreen('gameover');
@@ -2891,7 +2883,7 @@ function selectLang(lang) {
   currentLang = lang;
   localStorage.setItem('ss_lang', lang);
   document
-    .querySelectorAll('.lang-btn')
+    .querySelectorAll<HTMLElement>('.lang-btn')
     .forEach((b) => b.classList.toggle('selected', b.dataset.lang === lang));
   updateRulesText();
 }
@@ -3007,9 +2999,9 @@ function updateSpellNames() {
 /* ── BG selector ──────────────────────────────────────────────── */
 function selectBg(mode) {
   bgMode = mode;
-  localStorage.setItem('ss_bg', mode); // FIX 2: persist bg choice
+  localStorage.setItem('ss_bg', mode);
   document
-    .querySelectorAll('.bg-btn')
+    .querySelectorAll<HTMLElement>('.bg-btn')
     .forEach((b) => b.classList.toggle('selected', b.dataset.bg === mode));
 }
 
@@ -3040,7 +3032,7 @@ function showLevelUp() {
   );
   sndLevelUp();
 }
-function announceWave(silent) {
+function announceWave(silent = false) {
   if (silent) return;
   sndWave();
   const el = document.getElementById('waveAnnounce');
@@ -3067,11 +3059,24 @@ document.addEventListener('keydown', (e) => {
   }
 });
 document
-  .querySelectorAll('.lang-btn')
+  .querySelectorAll<HTMLElement>('.lang-btn')
   .forEach((b) =>
     b.classList.toggle('selected', b.dataset.lang === currentLang),
   );
 document
-  .querySelectorAll('.bg-btn')
+  .querySelectorAll<HTMLElement>('.bg-btn')
   .forEach((b) => b.classList.toggle('selected', b.dataset.bg === bgMode));
 handCanvas.style.display = 'block';
+
+// The original markup uses inline handlers. Expose only the public UI actions
+// while keeping the rest of the game private inside the ES module.
+Object.assign(window, {
+  hideRules,
+  quitToMenu,
+  restartGame,
+  resumeGame,
+  selectBg,
+  selectLang,
+  showRules,
+  startGame,
+});
