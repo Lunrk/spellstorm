@@ -1963,9 +1963,7 @@ function startGame() {
   bossActive = false;
   bossSpawnPending = false;
   blockedSpells = {};
-  handLost = false;
-  _handLostTimer = 0;
-  document.getElementById('hand-lost-overlay').style.display = 'none';
+  clearHandLost();
   targets = [];
   projectiles = [];
   drops = [];
@@ -2086,10 +2084,19 @@ function showHandLost() {
       : 'Replacez votre main devant la caméra';
   el.style.display = 'flex';
 }
+/* Reset hand-lost state without restarting the game loop. Used when another
+   screen takes over (pause, menu, new game): the overlay sits above every
+   screen, so it must not stay visible, and the loop is managed by the caller.
+   If the hand is still missing after resuming, the overlay comes back after
+   HAND_LOST_DELAY. */
+function clearHandLost() {
+  handLost = false;
+  _handLostTimer = 0;
+  document.getElementById('hand-lost-overlay').style.display = 'none';
+}
 function hideHandLost() {
   if (!handLost) return;
-  handLost = false;
-  document.getElementById('hand-lost-overlay').style.display = 'none';
+  clearHandLost();
   lastTime = performance.now();
   raf = requestAnimationFrame(gameLoop);
 }
@@ -2107,6 +2114,7 @@ function pauseGame() {
   gameState = STATE.PAUSED;
   cancelAnimationFrame(raf);
   stopPoison();
+  clearHandLost();
   document.getElementById('screen-pause').classList.remove('hidden');
   document.getElementById('resume-game-btn')?.focus();
 }
@@ -2123,6 +2131,7 @@ function quitToMenu() {
   stopSpeech();
   stopPoison();
   stopMusic();
+  clearHandLost();
   document.getElementById('screen-pause').classList.add('hidden');
   ['hud', 'spellsBar', 'gestureBadge', 'waveBadge', 'hpWrap'].forEach((id) =>
     document.getElementById(id).classList.add('hidden'),
