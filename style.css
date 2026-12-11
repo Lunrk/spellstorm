@@ -522,6 +522,21 @@ button:focus-visible,
   white-space: nowrap;
 }
 
+.spell-key {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  left: 5px;
+  min-width: 14px;
+  padding: 1px 3px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 4px;
+  background: rgba(8, 11, 16, 0.6);
+  color: var(--text-muted);
+  font: 700 0.55rem/1.2 'Orbitron', sans-serif;
+  text-align: center;
+}
+
 .spell-cd-overlay {
   position: absolute;
   inset: 0;

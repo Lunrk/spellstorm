@@ -214,6 +214,13 @@
             >
           </div>
           <div>
+            <strong id="r-keys-title">⌨️ KEYBOARD</strong><br /><span
+              id="r-keys-desc"
+              >No mic? Press 1–7 to cast the spells in the bar. Same gestures
+              and cooldowns as voice.</span
+            >
+          </div>
+          <div>
             <strong id="r-warning-title">⚠️ BROWSER</strong><br /><span
               id="r-warning-desc"
               >Voice requires Chrome or Edge. Allow camera & microphone.</span
@@ -302,36 +309,43 @@
     <div class="bottom-hud hidden" id="spellsBar">
       <div class="spells-bar">
         <div class="spell-slot" data-spell="shield" id="slot-shield">
+          <kbd class="spell-key" aria-hidden="true">1</kbd>
           <div class="spell-icon">🛡️</div>
           <div class="spell-name" id="sn-shield">SHIELD</div>
           <div class="spell-cd-overlay done" id="cd-shield">4</div>
         </div>
         <div class="spell-slot" data-spell="fire" id="slot-fire">
+          <kbd class="spell-key" aria-hidden="true">2</kbd>
           <div class="spell-icon">🔥</div>
           <div class="spell-name" id="sn-fire">FIRE</div>
           <div class="spell-cd-overlay done" id="cd-fire">3</div>
         </div>
         <div class="spell-slot" data-spell="lightning" id="slot-lightning">
+          <kbd class="spell-key" aria-hidden="true">3</kbd>
           <div class="spell-icon">⚡</div>
           <div class="spell-name" id="sn-lightning">LIGHTNING</div>
           <div class="spell-cd-overlay done" id="cd-lightning">5</div>
         </div>
         <div class="spell-slot" data-spell="poison" id="slot-poison">
+          <kbd class="spell-key" aria-hidden="true">4</kbd>
           <div class="spell-icon">☠️</div>
           <div class="spell-name" id="sn-poison">POISON</div>
           <div class="spell-cd-overlay done" id="cd-poison">6</div>
         </div>
         <div class="spell-slot" data-spell="heal" id="slot-heal">
+          <kbd class="spell-key" aria-hidden="true">5</kbd>
           <div class="spell-icon">💚</div>
           <div class="spell-name" id="sn-heal">HEAL</div>
           <div class="spell-cd-overlay done" id="cd-heal">5</div>
         </div>
         <div class="spell-slot" data-spell="freeze" id="slot-freeze">
+          <kbd class="spell-key" aria-hidden="true">6</kbd>
           <div class="spell-icon">❄️</div>
           <div class="spell-name" id="sn-freeze">FREEZE</div>
           <div class="spell-cd-overlay done" id="cd-freeze">8</div>
         </div>
         <div class="spell-slot" data-spell="blackhole" id="slot-blackhole">
+          <kbd class="spell-key" aria-hidden="true">7</kbd>
           <div class="spell-icon">🕳️</div>
           <div class="spell-name" id="sn-blackhole">BLACK HOLE</div>
           <div class="spell-cd-overlay done" id="cd-blackhole">10</div>

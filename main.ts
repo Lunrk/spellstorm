@@ -1841,6 +1841,22 @@ const speechController = new SpeechController({
 const startSpeech = () => speechController.start();
 const stopSpeech = () => speechController.stop();
 
+/* Keyboard casting (1–7, same order as the spell bar). Uses e.code so the
+   physical number row works on AZERTY layouts without Shift. */
+const SPELL_KEY_ORDER = [
+  'shield',
+  'fire',
+  'lightning',
+  'poison',
+  'heal',
+  'freeze',
+  'blackhole',
+] as const;
+function spellFromKey(e: KeyboardEvent) {
+  const m = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
+  return m ? SPELL_KEY_ORDER[Number(m[1]) - 1] : null;
+}
+
 function executeSpell(k) {
   if (gameState !== STATE.PLAYING) return;
   if (k === 'shield') castShield();
@@ -2186,6 +2202,10 @@ function updateRulesText() {
     'r-warning-desc': en
       ? 'Voice requires Chrome or Edge. Allow camera & microphone.'
       : 'Voix : Chrome ou Edge. Autoriser caméra et micro.',
+    'r-keys-title': en ? '⌨️ KEYBOARD' : '⌨️ CLAVIER',
+    'r-keys-desc': en
+      ? 'No mic? Press 1–7 to cast the spells in the bar. Same gestures and cooldowns as voice.'
+      : 'Pas de micro ? Touches 1 à 7 pour lancer les sorts de la barre. Mêmes gestes et recharges qu\'à la voix.',
   };
   for (const [id, txt] of Object.entries(texts)) {
     const el = document.getElementById(id);
@@ -2313,6 +2333,14 @@ document.addEventListener('keydown', (e) => {
       hideRules();
     else if (gameState === STATE.PLAYING) pauseGame();
     else if (gameState === STATE.PAUSED) resumeGame();
+    return;
+  }
+  if (gameState !== STATE.PLAYING || e.repeat) return;
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const spell = spellFromKey(e);
+  if (spell) {
+    e.preventDefault();
+    executeSpell(spell);
   }
 });
 document

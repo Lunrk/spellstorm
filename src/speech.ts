@@ -46,11 +46,11 @@ export class SpeechController {
       dot.classList.add('listening');
     } else if (this.status === 'denied') {
       dot.style.background = '#ff6b76';
-      badge.textContent = '🎤 Mic blocked — check browser permissions';
+      badge.textContent = '🎤 Mic blocked — cast with keys 1–7';
       badge.style.display = 'block';
     } else if (this.status === 'unsupported') {
       dot.style.background = '#f2bd66';
-      badge.textContent = '⚠️ Voice not supported — use Chrome or Edge';
+      badge.textContent = '⚠️ Voice not supported — cast with keys 1–7';
       badge.style.display = 'block';
     }
   }
